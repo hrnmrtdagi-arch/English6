@@ -311,7 +311,8 @@ if(!u){db.cur=null;return isTeacher?teacher():joinClass()}db.users[user.uid]=u;d
 catch(e){show(`<div class="card hero"><p class="bad">Kayıt okunamadı (${esc(e.code||e.message)}).</p><button class="btn" id="out">Çıkış yap</button></div>`);$("#out").onclick=()=>fauth.signOut()}})}
 function loginCloud(msg){back=null;show(`<div class="hero"><div class="big">🦉</div><h1>English Quest 6</h1><p>Öğren, oyna, XP topla, arkadaşlarınla yarış!</p></div>
 <div class="card hero"><button class="btn" id="g">🔐 Google (Gmail) ile giriş yap</button><p id="err" class="bad">${msg?esc(msg):""}</p><p><small>Gmail adresin uygulamada gösterilmez ve liderlik tablosuna yazılmaz. Öğretmenin çalışma sonuçlarını (puan, doğru ve yanlışlar) görebilir.</small></p><p><small>Giriş açılmazsa bağlantıyı Chrome veya Safari'de aç (WhatsApp içinden değil).</small></p></div>`);
-$("#g").onclick=()=>fauth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>{const el=$("#err");if(el)el.textContent="Giriş yapılamadı: "+(e.code||e.message)})}
+const pr=new firebase.auth.GoogleAuthProvider();if(pr.setCustomParameters)pr.setCustomParameters({prompt:"select_account"});
+$("#g").onclick=()=>fauth.signInWithPopup(pr).catch(e=>{const el=$("#err");if(el)el.textContent="Giriş yapılamadı: "+(e.code||e.message)})}
 function joinClass(){back=null;const pre=new URLSearchParams(location.search).get("sinif")||"";
 show(`<div class="card"><h2>Sınıfına katıl</h2><form id="join"><input id="code" maxlength="30" placeholder="Sınıf kodu (öğretmeninden al)" autocomplete="off" value="${esc(pre)}"><input id="nm" maxlength="24" placeholder="Adın (ör. Elif K.)" autocomplete="off"><button class="btn">Başla 🚀</button></form><p id="err" class="bad"></p></div><div class="row"><button class="btn alt" id="out">Başka hesapla gir</button></div>`);
 $("#out").onclick=()=>fauth.signOut();
@@ -322,7 +323,8 @@ try{if(!(await fstore.collection("classes").doc(code).get()).exists)return err.t
 db.users[me.uid]={name,code,best:{},wrong:[],streak:0,xp:0,plays:{}};db.cur=me.uid;save();await pushNow();home()}
 catch(x){err.textContent="Katılamadı: "+(x.code||x.message)}}}
 function profile(){const u=U();show(`<div class="card hero"><div class="big">👤</div><h2>${esc(u.name)}</h2><p>Sınıf: <b>${esc(u.code)}</b></p><p>${score(u)} XP</p><button class="btn" data-go="changeClass">🏫 Sınıf değiştir</button>${isTeacher?' <button class="btn" data-go="teacher">👩‍🏫 Öğretmen Paneli</button>':""} <button class="btn alt" id="out">Çıkış yap</button></div>`);
-$("#out").onclick=async()=>{await pushNow();db.cur=null;save();fauth.signOut()}}
+$("#out").onclick=logout}
+async function logout(){try{if(U())await pushNow()}catch(e){}db.cur=null;save();fauth.signOut()}
 let boardTab="all";
 async function cloudBoard(){const u=U();show('<h1>🏆 Liderlik Tablosu</h1><p>Yükleniyor…</p>');
 try{await pushNow();const q=await fstore.collection("classes").doc(u.code).collection("students").get(),w=weekKey();
@@ -334,6 +336,8 @@ show(`<h1>🏆 Liderlik Tablosu</h1><p>Sınıf <b>${esc(u.code)}</b> · ${l.leng
 <div class="card scroll"><table><tr><th>Sıra</th><th>Ad</th><th>XP</th><th>Yıldız</th></tr>${l.map((x,i)=>`<tr class="${x.id==me.uid?"me":""}"><td>${i+1}</td><td>${esc(x.name)}</td><td>${x.xp}</td><td>${x.stars}</td></tr>`).join("")}</table></div>`);
 $("#ta").onclick=()=>{boardTab="all";draw()};$("#tw").onclick=()=>{boardTab="week";draw()}};draw()}
 catch(e){show(`<h1>🏆 Liderlik Tablosu</h1><p class="bad">Tablo açılamadı (${esc(e.code||e.message)}).</p>`)}}
+// Telefonun geri tuşu uygulamadan çıkmak yerine bir önceki ekrana döner
+if(cloud){history.pushState(0,"");addEventListener("popstate",()=>{const b=$("#app #lb")||$("#top .backb")||(!$("#app .lvl")&&$('#top [data-go=home]'));if(b){b.click();history.pushState(0,"")}else history.back()})}
 // Puansız eğlence oyunları
 const GAMES=[["balloon","🎈","Balon Patlat"],["memory","🧠","Hafıza Kartları"],["letters","🚀","Roketi Kurtar"]];
 const party=()=>'<div class="confetti">'+Array.from({length:40},(_,j)=>`<i style="left:${Math.random()*100}%;animation-delay:${Math.random()}s;background:hsl(${j*37},85%,55%)"></i>`).join("")+"</div>";
@@ -505,9 +509,9 @@ const badges=u=>{const k=Object.entries(u.best);return[
 ["🛠️","Hata Avcısı","10 yanlışını düzelt",(u.fixed||0)>=10]]};
 
 let back=null;
-function topbar(){const u=U();$("#top").innerHTML=u?`${back?`<button class="chip backb" data-go="${back[0]}" ${back.length>1?`data-i="${back[1]}"`:""}>⬅ Geri</button>`:""}<button class="chip" data-go="home">🏠 Ana Sayfa</button><span class="grow"></span><span class="chip">🔥 ${u.streak||0}</span><span class="chip">⚡ ${score(u)} XP</span><button class="chip" data-go="login">👤 ${esc(u.name)}</button>`:""}
+function topbar(){const u=U(),exit=cloud&&me?'<button class="chip" data-go="logout">🚪 Çıkış</button>':"";$("#top").innerHTML=u?`${back?`<button class="chip backb" data-go="${back[0]}" ${back.length>1?`data-i="${back[1]}"`:""}>⬅ Geri</button>`:""}<button class="chip" data-go="home">🏠 Ana Sayfa</button><span class="grow"></span><span class="chip">🔥 ${u.streak||0}</span><span class="chip">⚡ ${score(u)} XP</span><button class="chip" data-go="login">👤 ${esc(u.name)}</button>${exit}`:exit&&`<span class="grow"></span>${exit}`}
 function show(h){topbar();app.innerHTML=h;scrollTo(0,0)}
-function go(v,...a){if(cloud&&v=="teacher"&&me)return teacher();if(cloud&&!U()){if(me)joinClass();else loginCloud();return}if(!U()&&v!="login")v="login";
+function go(v,...a){if(v=="logout")return logout();if(cloud&&v=="teacher"&&me)return teacher();if(cloud&&!U()){if(me)joinClass();else loginCloud();return}if(!U()&&v!="login")v="login";
 back=v=="home"?null:["lesson","cards","play","sheet","words","fun"].includes(v)?["unit",a[0]]:["home"];({teacher,changeClass,fun,words,deneme,login,home,unit,lesson,cards,play,board,wrongs,sheet,cert})[v](...a)}
 
 function login(){if(cloud)return me&&U()?profile():loginCloud();const names=Object.keys(db.users);
