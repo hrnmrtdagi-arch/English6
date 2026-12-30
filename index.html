@@ -290,7 +290,9 @@ const G=(...p)=>({t:"pic",p});
 ].forEach((l,i)=>LGS[i].push(...l));
 const FIREBASE={"apiKey":"AIzaSyCEv5Ul-bj5OpVuqpvODflpp_PPMy0wwU8","authDomain":"english6-2ad3c.firebaseapp.com","projectId":"english6-2ad3c","storageBucket":"english6-2ad3c.firebasestorage.app","messagingSenderId":"546320477650","appId":"1:546320477650:web:b9f7d67620140fdfac6c0b"};
 // Google girişi ve ortak liderlik tablosu (FIREBASE ayarı varsa çalışır)
-const cloud=!!FIREBASE;let fauth,fstore,me=null,pushT,cloudMsg="";
+const cloud=!!FIREBASE;let role="ogrenci";try{role=localStorage.getItem("eng6_role")||role}catch(e){}
+function setRole(r){role=r;try{localStorage.setItem("eng6_role",r)}catch(e){}}
+let fauth,fstore,me=null,pushT,cloudMsg="";
 const SDK="https://www.gstatic.com/firebasejs/13.5.1/firebase-";
 const load=src=>new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>no(new Error("yüklenemedi"));document.head.append(s)});
 const studentRef=(code,uid)=>fstore.collection("classes").doc(code).collection("students").doc(uid);
@@ -307,12 +309,19 @@ fauth.onAuthStateChanged(async user=>{me=user;if(!user){db.cur=null;return login
 try{isTeacher=await checkTeacher();cls={};clsAt=0;
 const snap=await fstore.collection("users").doc(user.uid).get(),remote=snap.exists?JSON.parse(snap.data().state):null,local=db.users[user.uid];
 const u=remote&&(!local||score(remote)>=score(local))?remote:local;
-if(!u){db.cur=null;return isTeacher?teacher():joinClass()}db.users[user.uid]=u;db.cur=user.uid;save();home()}
+if(u){db.users[user.uid]=u;db.cur=user.uid;save()}else db.cur=null;
+if(role=="ogretmen")return isTeacher?teacher():noTeacher();u?home():joinClass()}
 catch(e){show(`<div class="card hero"><p class="bad">Kayıt okunamadı (${esc(e.code||e.message)}).</p><button class="btn" id="out">Çıkış yap</button></div>`);$("#out").onclick=()=>fauth.signOut()}})}
-function loginCloud(msg){back=null;show(`<div class="hero"><div class="big">🦉</div><h1>English Quest 6</h1><p>Öğren, oyna, XP topla, arkadaşlarınla yarış!</p></div>
-<div class="card hero"><button class="btn" id="g">🔐 Google (Gmail) ile giriş yap</button><p id="err" class="bad">${msg?esc(msg):""}</p><p><small>Gmail adresin uygulamada gösterilmez ve liderlik tablosuna yazılmaz. Öğretmenin çalışma sonuçlarını (puan, doğru ve yanlışlar) görebilir.</small></p><p><small>Giriş açılmazsa bağlantıyı Chrome veya Safari'de aç (WhatsApp içinden değil).</small></p></div>`);
+function loginCloud(msg){back=null;const t=role=="ogretmen";
+show(`<div class="hero"><div class="big">🦉</div><h1>English Quest 6</h1><p>Öğren, oyna, XP topla, arkadaşlarınla yarış!</p></div>
+<div class="row"><button class="btn${t?" alt":""}" id="ro">🎒 Öğrenci Girişi</button><button class="btn${t?"":" alt"}" id="rt">👩‍🏫 Öğretmen Girişi</button></div>
+<div class="card hero"><h2>${t?"Öğretmen Girişi":"Öğrenci Girişi"}</h2><p>${t?"Yetkili öğretmen Gmail adresinle giriş yap.":"Gmail ile gir, sınıf kodunu ve adını yaz."}</p><button class="btn" id="g">🔐 Google (Gmail) ile giriş yap</button><p id="err" class="bad">${msg?esc(msg):""}</p>${t?"":"<p><small>Gmail adresin uygulamada gösterilmez ve liderlik tablosuna yazılmaz. Öğretmenin çalışma sonuçlarını (puan, doğru ve yanlışlar) görebilir.</small></p>"}<p><small>Giriş açılmazsa bağlantıyı Chrome veya Safari'de aç (WhatsApp içinden değil).</small></p></div>`);
+$("#ro").onclick=()=>{setRole("ogrenci");loginCloud()};$("#rt").onclick=()=>{setRole("ogretmen");loginCloud()};
 const pr=new firebase.auth.GoogleAuthProvider();if(pr.setCustomParameters)pr.setCustomParameters({prompt:"select_account"});
 $("#g").onclick=()=>fauth.signInWithPopup(pr).catch(e=>{const el=$("#err");if(el)el.textContent="Giriş yapılamadı: "+(e.code||e.message)})}
+function noTeacher(){back=null;show(`<div class="card hero"><div class="big">🔒</div><h2>Bu hesap öğretmen listesinde değil</h2><p>Giriş yapılan adres:<br><b>${esc(me.email||"?")}</b></p><p><small>Öğretmen olması için bu adres Firebase kurallarına aynen eklenip Publish edilmeli.</small></p><div class="row"><button class="btn" id="again">Tekrar dene</button><button class="btn alt" id="stu">Öğrenci olarak devam et</button><button class="btn alt" id="out">Başka hesapla gir</button></div></div>`);
+$("#again").onclick=async()=>{isTeacher=await checkTeacher();isTeacher?teacher():noTeacher()};
+$("#stu").onclick=()=>{setRole("ogrenci");U()?home():joinClass()};$("#out").onclick=()=>fauth.signOut()}
 function joinClass(){back=null;const pre=new URLSearchParams(location.search).get("sinif")||"";
 show(`<div class="card"><h2>Sınıfına katıl</h2><form id="join"><input id="code" maxlength="30" placeholder="Sınıf kodu (öğretmeninden al)" autocomplete="off" value="${esc(pre)}"><input id="nm" maxlength="24" placeholder="Adın (ör. Elif K.)" autocomplete="off"><button class="btn">Başla 🚀</button></form><p id="err" class="bad"></p></div><div class="row"><button class="btn alt" id="out">Başka hesapla gir</button></div>`);
 $("#out").onclick=()=>fauth.signOut();
